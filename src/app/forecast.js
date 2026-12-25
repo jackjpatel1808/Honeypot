@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Path, Line, Circle, Rect } from 'react-native-svg';
@@ -134,7 +135,7 @@ export default function Forecast() {
       const now = new Date();
       patch.entries = [
         {
-          id: String(Date.now()),
+          id: randomUUID(),timestamp: now.getTime(),currency:edit.currency??p.currency,source:'typed',
           createdAt: now.getTime(),
           time: now.getHours() * 60 + now.getMinutes(),
           note: edit.name,
@@ -262,7 +263,7 @@ function BillForm({ item, save, close }) {
             amount: paise(amount),
             date,
             income: type === 'Income',
-            id: item.id || String(Date.now()),
+            id: item.id || randomUUID(),currency:item.currency??'INR',
           })
         }
       >

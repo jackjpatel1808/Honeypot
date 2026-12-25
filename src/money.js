@@ -41,7 +41,7 @@ export function splitBudget(limit) {
   return [...parts, limit - sum(parts)];
 }
 export function createProfile(name, opening, budget) {
-  return { name, opening, limits: splitBudget(budget), entries: [], bills: [], goal: null };
+  return { name, currency: 'INR', opening, limits: splitBudget(budget), entries: [], bills: [], goal: null };
 }
 export function demo() {
   const rows = [
@@ -71,7 +71,7 @@ export function demo() {
       date: '2026-12-' + String(day).padStart(2, '0'),
       time: 800 - i,
       category,
-      amount: amount * 100,
+      amount: amount * 100, currency:'INR',
       note,
       account: 'Savings account',
     })),
@@ -83,12 +83,12 @@ export function demo() {
     ].map(([name, amount, date], i) => ({
       id: String(i),
       name,
-      amount: amount * 100,
+      amount: amount * 100, currency:'INR',
       date,
       income: i === 3,
     })),
     goal: {
-      name: 'Goa trip',
+      name: 'Goa trip', currency:'INR',
       start: '2026-06-01',
       target: 6000000,
       monthly: 600000,
@@ -96,7 +96,7 @@ export function demo() {
       next: '2027-01-02',
       moves: [6000, 6000, 6000, 5500, 7000, 5500, 6000].map((amount, i) => ({
         date: '2026-' + String(i + 6).padStart(2, '0') + '-02',
-        amount: amount * 100,
+        amount: amount * 100, currency:'INR',
         planned: true,
       })),
     },
@@ -162,7 +162,7 @@ export function autoSave(profile, today) {
   while (next <= today && left > 0) {
     const amount = Math.min(left, goal.monthly);
     if (available < amount) break;
-    moves.push({ date: next, amount, planned: true });
+    moves.push({ date: next, amount, currency:goal.currency??profile.currency, planned: true });
     left -= amount;
     available -= amount;
     next = shift(next, 1, 1);

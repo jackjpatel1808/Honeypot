@@ -221,7 +221,7 @@ export default function Goal() {
           title={panel}
           available={panel === 'Withdraw' ? s.saved : s.balance}
           close={() => setPanel('')}
-          save={(amount) => change({ moves: [...g.moves, { amount, date: s.today }] })}
+          save={(amount) => change({ moves: [...g.moves, { amount, currency:p.currency, date: s.today }] })}
         />
       ) : null}
     </LinearGradient>
@@ -245,7 +245,7 @@ function GoalEdit({ goal, today, next, save, close }) {
         disabled={!name.trim() || !paise(target) || !paise(monthly)}
         onPress={() =>
           save({
-            start: today,
+            start: today,currency:'INR',
             next,
             moves: [],
             ...goal,

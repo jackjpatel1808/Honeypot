@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +10,9 @@ import {
   KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
+  Animated,
+  Easing,
+  AccessibilityInfo,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -238,6 +242,135 @@ export function Glow({ id, x, y, r, color, opacity = 1 }) {
     </Svg>
   );
 }
+const orbPresets = [
+  { color: '#ffffff', minOp: 0.24, maxOp: 0.42, sizeRatio: 0.62, ix: 0.85, iy: 0.14 },
+  { color: '#e6f0ff', minOp: 0.2, maxOp: 0.36, sizeRatio: 0.56, ix: 0.16, iy: 0.24 },
+  { color: '#ffffff', minOp: 0.16, maxOp: 0.32, sizeRatio: 0.48, ix: 0.52, iy: 0.42 },
+];
+const useNativeDriver = Platform.OS !== 'web';
+const betweenRand = (min, max) => min + Math.random() * (max - min);
+export function FloatingGlows({ prefix = 'orb', radius = 30 }) {
+  const [size, setSize] = useState({ width: 360, height: 260 });
+  const boundsRef = useRef(size);
+  const [orbs] = useState(() =>
+    orbPresets.map((preset) => ({
+      preset,
+      x: new Animated.Value(preset.ix * 360),
+      y: new Animated.Value(preset.iy * 260),
+      scale: new Animated.Value(1),
+      opacity: new Animated.Value((preset.minOp + preset.maxOp) / 2),
+    })),
+  );
+  useEffect(() => {
+    let active = true;
+    let reduced = false;
+    const animations = new Map();
+    const stopAll = () => {
+      for (const anim of animations.values()) anim.stop();
+      animations.clear();
+    };
+    const drift = (index) => {
+      if (!active || reduced) return;
+      const orb = orbs[index];
+      const { width, height } = boundsRef.current;
+      const duration = Math.round(betweenRand(3600, 6200));
+      const padX = Math.min(24, width * 0.08);
+      const targetX = betweenRand(padX, Math.max(padX, width - padX));
+      const targetY = betweenRand(-height * 0.06, height * 0.62);
+      const targetScale = betweenRand(0.84, 1.24);
+      const targetOpacity = betweenRand(orb.preset.minOp, orb.preset.maxOp);
+      const easing = Easing.inOut(Easing.sin);
+      const anim = Animated.parallel([
+        Animated.timing(orb.x, { toValue: targetX, duration, easing, useNativeDriver }),
+        Animated.timing(orb.y, { toValue: targetY, duration, easing, useNativeDriver }),
+        Animated.timing(orb.scale, { toValue: targetScale, duration, easing, useNativeDriver }),
+        Animated.timing(orb.opacity, { toValue: targetOpacity, duration, easing, useNativeDriver }),
+      ]);
+      animations.set(index, anim);
+      anim.start(({ finished }) => {
+        if (finished && active && !reduced) drift(index);
+      });
+    };
+    const startAll = () => {
+      orbs.forEach((_, i) => drift(i));
+    };
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => {
+        if (!active) return;
+        reduced = !!value;
+        if (!reduced) startAll();
+      })
+      .catch(() => {
+        if (active) startAll();
+      });
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
+      reduced = !!value;
+      if (reduced) {
+        stopAll();
+        const { width, height } = boundsRef.current;
+        orbs.forEach((orb) => {
+          orb.x.setValue(orb.preset.ix * width);
+          orb.y.setValue(orb.preset.iy * height);
+          orb.scale.setValue(1);
+          orb.opacity.setValue((orb.preset.minOp + orb.preset.maxOp) / 2);
+        });
+      } else {
+        startAll();
+      }
+    });
+    return () => {
+      active = false;
+      stopAll();
+      sub.remove();
+    };
+  }, [orbs]);
+  function onLayout(event) {
+    const { width, height } = event.nativeEvent.layout;
+    if (!width || !height) return;
+    boundsRef.current = { width, height };
+    setSize((prev) =>
+      Math.abs(prev.width - width) > 2 || Math.abs(prev.height - height) > 2 ? { width, height } : prev,
+    );
+  }
+  const base = Math.max(size.width, size.height);
+  return (
+    <View
+      pointerEvents="none"
+      onLayout={onLayout}
+      style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}
+    >
+      {orbs.map((orb, i) => {
+        const d = Math.round(base * orb.preset.sizeRatio);
+        const gradId = prefix + '-glow-' + i;
+        return (
+          <Animated.View
+            key={gradId}
+            style={{
+              position: 'absolute',
+              left: -d / 2,
+              top: -d / 2,
+              width: d,
+              height: d,
+              opacity: orb.opacity,
+              transform: [{ translateX: orb.x }, { translateY: orb.y }, { scale: orb.scale }],
+            }}
+          >
+            <Svg width={d} height={d}>
+              <Defs>
+                <RadialGradient id={gradId} cx="50%" cy="50%" r="50%">
+                  <Stop offset="0" stopColor={orb.preset.color} stopOpacity={1} />
+                  <Stop offset="0.45" stopColor={orb.preset.color} stopOpacity={0.38} />
+                  <Stop offset="1" stopColor={orb.preset.color} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Rect width={d} height={d} fill={'url(#' + gradId + ')'} />
+            </Svg>
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
 const tabs = ['Home', 'Insights', 'History', 'Budgets'];
 export function back() {
   if (router.canGoBack()) router.back();
@@ -367,13 +500,13 @@ export function Transaction({ entry, latest = false }) {
         },
       ]}
     >
-      <Badge name={entry.category} />
+      <Badge name={entry.category ?? 'Other'} />
       <View style={{ flex: 1 }}>
         <T numberOfLines={1} font="Medium">
-          {entry.note || entry.category}
+          {entry.note || entry.category || 'Uncategorized'}
         </T>
         <T size={12} color={muted}>
-          {latest ? 'Latest' : entry.category} · {relative}
+          {latest ? 'Latest' : entry.category ?? 'Uncategorized'} · {relative}
           {latest ? ', ' + time : ''}
         </T>
       </View>

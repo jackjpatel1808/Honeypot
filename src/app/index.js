@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { Redirect } from 'expo-router';
@@ -24,7 +25,7 @@ export default function Welcome() {
   function start() {
     if (!name.trim() || !paise(budget) || paise(balance || '0') === null)
       return setError('Enter a name, valid balance and a positive monthly budget.');
-    select(String(Date.now()), createProfile(name.trim(), paise(balance || '0'), paise(budget)));
+    select(randomUUID(), createProfile(name.trim(), paise(balance || '0'), paise(budget)));
   }
   return (
     <ScrollView style={{ backgroundColor: '#254eb2' }} contentContainerStyle={{ flexGrow: 1 }}>
@@ -128,9 +129,9 @@ export default function Welcome() {
           See what’s safe to spend, spot tight days early and put money aside for what matters.
         </T>
         <Button onPress={() => setPanel('Get started')}>Get started</Button>
-        <Tap onPress={() => setPanel('Your accounts')} style={[center, { height: 52 }]}>
+        <Tap onPress={() => setPanel('Saved ledgers')} style={[center, { height: 52 }]}>
           <T font="Medium" size={13}>
-            I already have an account
+            Open a saved ledger
           </T>
         </Tap>
       </View>
@@ -138,6 +139,7 @@ export default function Welcome() {
         <Sheet title={panel} onClose={() => setPanel('')}>
           {panel === 'Get started' ? (
             <>
+              <Button light onPress={() => select('personal')}>Continue offline</Button>
               <Field title="Your name" value={name} onChangeText={setName} placeholder="Name" />
               <Field
                 title="Opening balance (₹)"
@@ -154,14 +156,14 @@ export default function Welcome() {
                 placeholder="50000"
               />
               {!!error && <T color={red}>{error}</T>}
-              <Button onPress={start}>Create local account</Button>
+              <Button onPress={start}>Create local ledger</Button>
             </>
           ) : (
             <>
               <T color={muted}>
                 {Object.keys(profiles).length
-                  ? 'Choose an account saved on this device.'
-                  : 'No accounts saved on this device yet.'}
+                  ? 'Choose a ledger saved on this device.'
+                  : 'No ledgers saved on this device yet.'}
               </T>
               {Object.entries(profiles)
                 .filter(([id]) => id !== 'demo')
@@ -171,7 +173,7 @@ export default function Welcome() {
                   </Button>
                 ))}
               <Button light onPress={() => setPanel('Get started')}>
-                Create an account
+                Create a ledger
               </Button>
             </>
           )}

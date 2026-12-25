@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import { View, ScrollView, KeyboardAvoidingView, Platform, Image } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -36,7 +37,7 @@ export default function Entry() {
   const [category, setCategory] = useState(old && old.category !== 'Income' ? old.category : 'Food');
   const [input, setInput] = useState(old ? String(old.amount / 100) : '');
   const [note, setNote] = useState(old?.note || '');
-  const [account, setAccount] = useState(old?.account || 'Savings account');
+  const [account, setAccount] = useState(old ? old.account : 'Savings account');
   const [date, setDate] = useState(old?.date || today);
   const [panel, setPanel] = useState(scan ? 'Scan bill' : '');
   const [photo, setPhoto] = useState('');
@@ -55,7 +56,10 @@ export default function Entry() {
     if (!amount || !dateOK || busy) return;
     const now = new Date();
     const entry = {
-      id: old?.id || String(Date.now()),
+      id: old?.id || randomUUID(),
+      timestamp: old?.timestamp ?? now.getTime(),
+      source: old?.source ?? (photo?'receipt':'typed'),
+      currency: old?.currency ?? p.currency,
       createdAt: old ? old.createdAt : now.getTime(),
       date,
       amount,
@@ -238,7 +242,7 @@ export default function Entry() {
               </View>
               {[
                 ['Date', (date === today ? 'Today, ' : '') + label(date)],
-                ['Account', account],
+                ['Account', account ?? 'Unassigned'],
               ].map(([key, value]) => (
                 <Tap
                   key={key}

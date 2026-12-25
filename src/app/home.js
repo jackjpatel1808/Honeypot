@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useBook } from '../store';
@@ -10,7 +10,7 @@ import {
   Icon,
   Sheet,
   Button,
-  Glow,
+  FloatingGlows,
   Transaction,
   card,
   center,
@@ -25,6 +25,14 @@ import { money, label, dayOf, monthOf, shift, byDate } from '../money';
 export default function Home() {
   const { profile: p, summary: s, select, update } = useBook();
   const [menu, setMenu] = useState('');
+  const { width } = useWindowDimensions();
+  const compact = width < 360;
+  const narrow = width < 390;
+  const cardRadius = compact ? 24 : 30;
+  const innerRadius = compact ? 18 : 24;
+  const heroSize = compact ? 40 : narrow ? 46 : 54;
+  const statSize = compact ? 14 : narrow ? 16 : 17;
+  const barGap = compact ? 2 : 3;
   const entry = p.entries.slice().sort(byDate)[0];
   const hour = p.demo ? 19 : new Date().getHours();
   const period = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
@@ -39,7 +47,7 @@ export default function Home() {
   function move() {
     update({
       dismissed: monthOf(s.today),
-      goal: { ...p.goal, moves: [...p.goal.moves, { date: s.today, amount: s.suggestion }] },
+      goal: { ...p.goal, moves: [...p.goal.moves, { date: s.today, amount: s.suggestion,currency:p.currency }] },
     });
     goal();
   }
@@ -79,27 +87,49 @@ export default function Home() {
     >
       <LinearGradient
         colors={['#1e46a9', '#4266ca', '#94b5ee']}
-        style={{ borderRadius: 30, padding: 8, paddingTop: 20, overflow: 'hidden' }}
+        style={{
+          borderRadius: cardRadius,
+          padding: compact ? 6 : 8,
+          paddingTop: compact ? 16 : 22,
+          overflow: 'hidden',
+        }}
       >
-        <Glow id="light" color="#86acf3" x="98%" y="1%" r="50%" opacity={0.62} />
-        <Tap onPress={() => router.push('/forecast')} style={[center, { marginBottom: 16 }]}>
-          <T color="#e5eeff">Safe to spend</T>
+        <FloatingGlows prefix="home" radius={cardRadius} />
+        <Tap
+          onPress={() => router.push('/forecast')}
+          style={[center, { marginBottom: compact ? 12 : 16, paddingHorizontal: compact ? 10 : 16, gap: 2 }]}
+        >
+          <T color="#e5eeff" size={compact ? 13 : 14}>
+            Safe to spend
+          </T>
           <T
             font="Medium"
             color="white"
-            size={54}
+            size={heroSize}
+            minimumFontScale={0.55}
             numberOfLines={1}
             adjustsFontSizeToFit
-            style={{ lineHeight: 66, letterSpacing: -1.3 }}
+            style={{
+              width: '100%',
+              textAlign: 'center',
+              lineHeight: Math.round(heroSize * 1.18),
+              letterSpacing: -1.2,
+              fontVariant: ['tabular-nums'],
+            }}
           >
             {money(s.safe)}
           </T>
-          <T color="white" size={12}>
+          <T color="white" size={compact ? 11 : 12} numberOfLines={1} adjustsFontSizeToFit>
             until {label(s.end)} · {s.days} days
           </T>
         </Tap>
-        <View style={[card, { padding: 15, borderRadius: 24, gap: 12 }]}>
-          <View style={between}>
+        <View
+          style={[
+            card,
+            { padding: compact ? 12 : 15, borderRadius: innerRadius, gap: compact ? 10 : 12 },
+          ]}
+        >
+          <View style={[between, { alignItems: 'stretch' }]}>
             {[
               ['Balance', s.balance, () => setMenu('Account')],
               ['Bills due', s.due, () => router.push('/forecast')],
@@ -109,23 +139,35 @@ export default function Home() {
                 key={name}
                 style={{
                   flex: 1,
+                  minWidth: 0,
+                  paddingVertical: 2,
+                  paddingLeft: i === 0 ? 0 : compact ? 6 : 10,
+                  paddingRight: i === 2 ? 0 : compact ? 6 : 10,
                   alignItems: ['flex-start', 'center', 'flex-end'][i],
+                  justifyContent: 'center',
                   borderColor: '#eee',
                   borderLeftWidth: i ? 1 : 0,
                 }}
                 onPress={fn}
               >
-                <T size={12} color="#30538f">
+                <T size={compact ? 11 : 12} color="#30538f" numberOfLines={1}>
                   {name}
                 </T>
-                <T numberOfLines={1} adjustsFontSizeToFit font="Semi" size={17}>
+                <T
+                  numberOfLines={1}
+                  minimumFontScale={0.68}
+                  adjustsFontSizeToFit
+                  font="Semi"
+                  size={statSize}
+                  style={{ maxWidth: '100%', fontVariant: ['tabular-nums'] }}
+                >
                   {money(value)}
                 </T>
               </Tap>
             ))}
           </View>
           <Tap onPress={() => router.push('/insights')} label="Monthly spending chart">
-            <View style={[row, { height: 48, alignItems: 'flex-end', gap: 3 }]}>
+            <View style={[row, { height: compact ? 42 : 48, alignItems: 'flex-end', gap: barGap }]}>
               {days.map((date, i) => {
                 const due = s.upcoming.some((b) => b.date === date && !b.income);
                 return (
@@ -133,8 +175,9 @@ export default function Home() {
                     key={date}
                     style={{
                       flex: 1,
-                      height: values[i] ? 12 + 36 * Math.sqrt(values[i] / maximum) : 14,
-                      borderRadius: 3,
+                      minWidth: 0,
+                      height: values[i] ? (compact ? 10 : 12) + (compact ? 32 : 36) * Math.sqrt(values[i] / maximum) : compact ? 12 : 14,
+                      borderRadius: compact ? 2 : 3,
                       backgroundColor:
                         date === s.today
                           ? blue
@@ -148,14 +191,14 @@ export default function Home() {
                 );
               })}
             </View>
-            <View style={[between, { marginTop: 6 }]}>
-              <T size={10} color={muted}>
+            <View style={[between, { marginTop: 6, gap: 8 }]}>
+              <T size={10} color={muted} numberOfLines={1} style={{ flexShrink: 1 }}>
                 {label(days[0])}
               </T>
-              <T size={10} color="#965423">
+              <T size={10} color="#965423" numberOfLines={1} style={{ flexShrink: 1 }}>
                 Bills due
               </T>
-              <T size={10} color={muted}>
+              <T size={10} color={muted} numberOfLines={1} style={{ flexShrink: 1 }}>
                 {label(s.end)}
               </T>
             </View>
@@ -251,7 +294,7 @@ export default function Home() {
               select(null);
             }}
           >
-            Switch account
+            Switch ledger
           </Button>
         </Sheet>
       )}

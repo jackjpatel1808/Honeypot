@@ -6,8 +6,12 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "ios": { "bundleIdentifier": "com.jainish.honeypot" },
-    "android": { "package": "com.jainish.honeypot" },
+    "ios": {
+      "bundleIdentifier": "com.jainish.honeypot"
+    },
+    "android": {
+      "package": "com.jainish.honeypot"
+    },
     "plugins": [
       "expo-router",
       "expo-font",
@@ -18,7 +22,8 @@
           "cameraPermission": "Photograph a bill to enter an expense.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sqlite"
     ]
   }
 }
