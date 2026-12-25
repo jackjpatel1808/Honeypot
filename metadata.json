@@ -1,6 +1,0 @@
-{
-  "name": "Honeypot",
-  "description": "See what’s safe to spend, spot tight days early and put money aside for what matters.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

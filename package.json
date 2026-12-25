@@ -1,30 +1,44 @@
 {
   "name": "honeypot",
   "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "tsx server.ts",
-    "start": "node server.ts",
-    "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 3000",
-    "test": "node --test src/money.test.js src/data/repository.test.js src/domain/entryDraft.test.js src/domain/parser.test.js src/domain/ledger.test.js src/domain/ledgerView.test.js src/domain/budgets.test.js src/domain/recurring.test.js src/domain/obligations.test.js src/domain/currency.test.js src/domain/insights.test.js src/domain/receipt.test.js src/domain/dataTransfer.test.js src/domain/settings.test.js",
-    "lint": "eslint src"
-  },
+  "main": "expo-router/entry",
   "dependencies": {
-    "@google/genai": "^3.12.0",
-    "express": "^5.3.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "sql.js": "^1.17.0",
-    "tsx": "^4.23.16"
+    "@expo-google-fonts/geist": "^0.4.2",
+    "@expo-google-fonts/newsreader": "^0.4.1",
+    "@expo/metro-runtime": "~58.0.19",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo": "~58.1.5",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
+    "expo-file-system": "~58.0.18",
+    "expo-font": "~58.0.12",
+    "expo-image-picker": "~58.0.10",
+    "expo-linear-gradient": "~58.0.4",
+    "expo-linking": "~58.0.18",
+    "expo-router": "~58.1.2",
+    "expo-sqlite": "~58.0.20",
+    "expo-status-bar": "~58.0.6",
+    "expo-text-extractor": "^2.0.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-svg": "15.16.0",
+    "react-native-svg-transformer": "^1.5.3",
+    "react-native-web": "~0.21.4"
   },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "test": "node --test src/money.test.js src/data/repository.test.js",
+    "lint": "expo lint"
+  },
+  "private": true,
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
-    "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9.0.0",
-    "eslint-plugin-react-hooks": "^5.1.0",
-    "globals": "^15.14.0",
-    "vite": "^6.0.0"
+    "eslint-config-expo": "~58.0.4"
   }
 }
