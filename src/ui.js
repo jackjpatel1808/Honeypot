@@ -101,6 +101,16 @@ export function T({ children, size = 14, font = 'Geist', color = ink, style, ...
     </Text>
   );
 }
+const easeOut = Easing.bezier(0.23, 1, 0.32, 1);
+const pressMotion =
+  Platform.OS === 'web'
+    ? {
+        cursor: 'pointer',
+        transitionProperty: 'transform, opacity, background-color',
+        transitionDuration: '160ms',
+        transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
+      }
+    : null;
 export function Tap({ onPress, children, style, label, disabled, ...props }) {
   return (
     <Pressable
@@ -108,7 +118,14 @@ export function Tap({ onPress, children, style, label, disabled, ...props }) {
       accessibilityLabel={label}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [style, { opacity: disabled ? 0.45 : pressed ? 0.68 : 1 }]}
+      style={({ pressed }) => [
+        style,
+        pressMotion,
+        {
+          opacity: disabled ? 0.45 : pressed ? 0.86 : 1,
+          transform: [{ scale: !disabled && pressed ? 0.97 : 1 }],
+        },
+      ]}
       {...props}
     >
       {children}
@@ -162,14 +179,42 @@ export function Field({ title, style, ...props }) {
 }
 export function Sheet({ title, onClose, children }) {
   const insets = useSafeAreaInsets();
+  const closingRef = useRef(false);
+  const [backdrop] = useState(() => new Animated.Value(0));
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(backdrop, { toValue: 1, duration: 220, easing: easeOut, useNativeDriver }),
+      Animated.timing(progress, { toValue: 1, duration: 260, easing: easeOut, useNativeDriver }),
+    ]).start();
+  }, [backdrop, progress]);
+  function dismiss() {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    Animated.parallel([
+      Animated.timing(backdrop, { toValue: 0, duration: 160, easing: easeOut, useNativeDriver }),
+      Animated.timing(progress, { toValue: 0, duration: 170, easing: easeOut, useNativeDriver }),
+    ]).start(() => {
+      onClose?.();
+    });
+  }
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [64, 0] });
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] });
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
+    <Modal transparent animationType="none" onRequestClose={dismiss}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1, backgroundColor: '#11121466', justifyContent: 'flex-end' }}
+        style={{ flex: 1, justifyContent: 'flex-end' }}
       >
-        <Pressable accessibilityLabel="Dismiss" onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: '#11121466', opacity: backdrop },
+          ]}
+        >
+          <Pressable accessibilityLabel="Dismiss" onPress={dismiss} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+        <Animated.View
           style={{
             backgroundColor: 'white',
             borderTopLeftRadius: 32,
@@ -178,6 +223,8 @@ export function Sheet({ title, onClose, children }) {
             maxWidth: 500,
             alignSelf: 'center',
             maxHeight: '92%',
+            opacity: progress,
+            transform: [{ translateY }, { scale }],
           }}
         >
           <ScrollView
@@ -189,22 +236,66 @@ export function Sheet({ title, onClose, children }) {
               <T font="Title" size={26}>
                 {title}
               </T>
-              <Tap label="Close" onPress={onClose} style={circle(38, bg)}>
+              <Tap label="Close" onPress={dismiss} style={circle(38, bg)}>
                 <T size={22}>×</T>
               </Tap>
             </View>
             {children}
           </ScrollView>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 export function Segments({ options, value, onChange, dark = false }) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const selectedIndex = Math.max(0, options.indexOf(value));
+  const thumbX = useState(() => new Animated.Value(0))[0];
+  const pad = 3;
+  const itemWidth = trackWidth > pad * 2 ? (trackWidth - pad * 2) / Math.max(1, options.length) : 0;
+  useEffect(() => {
+    if (!itemWidth) return;
+    Animated.timing(thumbX, {
+      toValue: selectedIndex * itemWidth,
+      duration: 210,
+      easing: easeOut,
+      useNativeDriver,
+    }).start();
+  }, [selectedIndex, itemWidth, thumbX]);
   return (
     <View
-      style={[row, { backgroundColor: dark ? '#ffffffaa' : '#e9e9e7', borderRadius: 30, padding: 3 }]}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0 && Math.abs(w - trackWidth) > 0.5) {
+          thumbX.setValue(selectedIndex * ((w - pad * 2) / Math.max(1, options.length)));
+          setTrackWidth(w);
+        }
+      }}
+      style={[
+        row,
+        {
+          position: 'relative',
+          backgroundColor: dark ? '#ffffffaa' : '#e9e9e7',
+          borderRadius: 30,
+          padding: pad,
+        },
+      ]}
     >
+      {itemWidth > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: pad,
+            top: pad,
+            bottom: pad,
+            width: itemWidth,
+            borderRadius: 26,
+            backgroundColor: dark ? ink : 'white',
+            transform: [{ translateX: thumbX }],
+          }}
+        />
+      )}
       {options.map((option) => (
         <Tap
           key={option}
@@ -214,10 +305,11 @@ export function Segments({ options, value, onChange, dark = false }) {
             center,
             {
               height: dark ? 44 : 38,
-              flexGrow: 1,
+              flex: 1,
               paddingHorizontal: 14,
               borderRadius: 26,
-              backgroundColor: value === option ? (dark ? ink : 'white') : 'transparent',
+              backgroundColor:
+                itemWidth === 0 && value === option ? (dark ? ink : 'white') : 'transparent',
             },
           ]}
         >
@@ -243,9 +335,9 @@ export function Glow({ id, x, y, r, color, opacity = 1 }) {
   );
 }
 const orbPresets = [
-  { color: '#ffffff', minOp: 0.24, maxOp: 0.42, sizeRatio: 0.62, ix: 0.85, iy: 0.14 },
-  { color: '#e6f0ff', minOp: 0.2, maxOp: 0.36, sizeRatio: 0.56, ix: 0.16, iy: 0.24 },
-  { color: '#ffffff', minOp: 0.16, maxOp: 0.32, sizeRatio: 0.48, ix: 0.52, iy: 0.42 },
+  { color: '#ffffff', minOp: 0.24, maxOp: 0.42, sizeRatio: 0.85, ix: 0.85, iy: 0.14 },
+  { color: '#e6f0ff', minOp: 0.2, maxOp: 0.36, sizeRatio: 0.78, ix: 0.16, iy: 0.24 },
+  { color: '#ffffff', minOp: 0.16, maxOp: 0.32, sizeRatio: 0.68, ix: 0.52, iy: 0.42 },
 ];
 const useNativeDriver = Platform.OS !== 'web';
 const betweenRand = (min, max) => min + Math.random() * (max - min);
@@ -277,7 +369,7 @@ export function FloatingGlows({ prefix = 'orb', radius = 30 }) {
       const padX = Math.min(24, width * 0.08);
       const targetX = betweenRand(padX, Math.max(padX, width - padX));
       const targetY = betweenRand(-height * 0.06, height * 0.62);
-      const targetScale = betweenRand(0.84, 1.24);
+      const targetScale = betweenRand(0.9, 1.32);
       const targetOpacity = betweenRand(orb.preset.minOp, orb.preset.maxOp);
       const easing = Easing.inOut(Easing.sin);
       const anim = Animated.parallel([
@@ -371,16 +463,256 @@ export function FloatingGlows({ prefix = 'orb', radius = 30 }) {
     </View>
   );
 }
-const tabs = ['Home', 'Insights', 'History', 'Budgets'];
+export const tabs = ['Home', 'Insights', 'History', 'Budgets'];
 export function back() {
   if (router.canGoBack()) router.back();
   else router.replace('/home');
 }
-export function Page({ title, action, children, gap = 10, detail = false }) {
+const tabLabelWidths = {
+  Home: { compact: 46, regular: 52 },
+  Insights: { compact: 56, regular: 64 },
+  History: { compact: 52, regular: 60 },
+  Budgets: { compact: 56, regular: 64 },
+};
+export function FloatingNav({ activeTab, visible }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const tiny = width < 340;
   const compact = width < 375;
+  const showLabel = !tiny;
+  const pad = compact ? 6 : 8;
+  const gap = tiny ? 2 : compact ? 3 : 4;
+  const fabSize = tiny ? 54 : compact ? 58 : 64;
+  const outerGap = compact ? 8 : 10;
+  const inactiveW = tiny ? 40 : compact ? 42 : 48;
+  const slotHeight = compact ? 44 : 48;
+  const activeWidths = tabs.map((name) => {
+    if (!showLabel) return tiny ? 52 : inactiveW + 8;
+    const labelW = tabLabelWidths[name][compact ? 'compact' : 'regular'];
+    return (compact ? 32 : 42) + labelW;
+  });
+  const activeIdx = Math.max(0, tabs.indexOf(activeTab));
+  const targetX = pad + activeIdx * (inactiveW + gap);
+  const targetW = activeWidths[activeIdx];
   const bottom = Math.max(20, insets.bottom);
+
+  const [show] = useState(() => new Animated.Value(visible ? 1 : 0));
+  const [pillX] = useState(() => new Animated.Value(targetX));
+  const [pillW] = useState(() => new Animated.Value(targetW));
+  const [weights] = useState(() =>
+    tabs.map((_, i) => new Animated.Value(i === activeIdx ? 1 : 0)),
+  );
+  const reducedRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => {
+        if (active) reducedRef.current = !!value;
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
+      reducedRef.current = !!value;
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reducedRef.current) {
+      show.setValue(visible ? 1 : 0);
+      return;
+    }
+    Animated.spring(show, {
+      toValue: visible ? 1 : 0,
+      stiffness: visible ? 320 : 380,
+      damping: visible ? 28 : 34,
+      mass: 0.9,
+      useNativeDriver,
+    }).start();
+  }, [visible, show]);
+
+  useEffect(() => {
+    if (reducedRef.current) {
+      pillX.setValue(targetX);
+      pillW.setValue(targetW);
+      weights.forEach((w, i) => w.setValue(i === activeIdx ? 1 : 0));
+      return;
+    }
+    const spring = { stiffness: 360, damping: 32, mass: 0.88, useNativeDriver: false };
+    Animated.parallel([
+      Animated.spring(pillX, { toValue: targetX, ...spring }),
+      Animated.spring(pillW, { toValue: targetW, ...spring }),
+      ...weights.map((w, i) =>
+        Animated.spring(w, { toValue: i === activeIdx ? 1 : 0, ...spring }),
+      ),
+    ]).start();
+  }, [activeIdx, targetX, targetW, pillX, pillW, weights]);
+
+  const translateY = show.interpolate({ inputRange: [0, 1], outputRange: [28, 0] });
+  const scale = show.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] });
+  return (
+    <Animated.View
+      pointerEvents={visible ? 'box-none' : 'none'}
+      style={[
+        row,
+        {
+          position: 'absolute',
+          bottom,
+          alignSelf: 'center',
+          gap: outerGap,
+          opacity: show,
+          transform: [{ translateY }, { scale }],
+          zIndex: 20,
+        },
+      ]}
+    >
+      <View
+        style={[
+          row,
+          shadow,
+          {
+            position: 'relative',
+            backgroundColor: ink,
+            padding: pad,
+            gap,
+            borderRadius: 36,
+          },
+        ]}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: pad,
+            height: slotHeight,
+            left: pillX,
+            width: pillW,
+            borderRadius: slotHeight / 2,
+            backgroundColor: 'white',
+          }}
+        />
+        {tabs.map((name, i) => {
+          const selected = i === activeIdx;
+          const labelW = tabLabelWidths[name][compact ? 'compact' : 'regular'];
+          const slotW = weights[i].interpolate({
+            inputRange: [0, 1],
+            outputRange: [inactiveW, activeWidths[i]],
+          });
+          const labelBoxW = weights[i].interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, labelW],
+          });
+          const labelGap = weights[i].interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, compact ? 5 : 6],
+          });
+          const labelOpacity = weights[i].interpolate({
+            inputRange: [0, 0.35, 1],
+            outputRange: [0, 0, 1],
+          });
+          const labelShift = weights[i].interpolate({
+            inputRange: [0, 1],
+            outputRange: [-6, 0],
+          });
+          const iconScale = weights[i].interpolate({
+            inputRange: [0, 1],
+            outputRange: [1, 1.05],
+          });
+          return (
+            <Animated.View
+              key={name}
+              style={{
+                width: slotW,
+                height: slotHeight,
+                borderRadius: slotHeight / 2,
+                overflow: 'hidden',
+              }}
+            >
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityLabel={name}
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  if (!selected) router.replace('/' + name.toLowerCase());
+                }}
+                style={({ pressed }) => [
+                  row,
+                  center,
+                  pressMotion,
+                  {
+                    width: '100%',
+                    height: '100%',
+                    opacity: pressed ? 0.78 : 1,
+                    transform: [{ scale: pressed ? 0.94 : 1 }],
+                  },
+                ]}
+              >
+                <Animated.View style={{ transform: [{ scale: iconScale }] }}>
+                  <Icon name={name + (selected ? 'On' : '')} size={20} />
+                </Animated.View>
+                {showLabel && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={{
+                      width: labelBoxW,
+                      marginLeft: labelGap,
+                      opacity: labelOpacity,
+                      overflow: 'hidden',
+                      transform: [{ translateX: labelShift }],
+                    }}
+                  >
+                    <T size={compact ? 12 : 13} font="Semi" numberOfLines={1}>
+                      {name}
+                    </T>
+                  </Animated.View>
+                )}
+              </Pressable>
+            </Animated.View>
+          );
+        })}
+      </View>
+      <Tap
+        label="Add expense"
+        style={[circle(fabSize, ink), shadow]}
+        onPress={() => router.push('/entry')}
+      >
+        <Icon name="Plus" />
+      </Tap>
+    </Animated.View>
+  );
+}
+export function Page({ title, action, children, gap = 10, detail = false }) {
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(20, insets.bottom);
+  const [enter] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduced) => {
+        if (!active) return;
+        if (reduced) {
+          enter.setValue(1);
+          return;
+        }
+        Animated.timing(enter, {
+          toValue: 1,
+          duration: detail ? 240 : 210,
+          easing: easeOut,
+          useNativeDriver,
+        }).start();
+      })
+      .catch(() => {
+        if (active) enter.setValue(1);
+      });
+    return () => {
+      active = false;
+    };
+  }, [enter, detail]);
+  const opacity = enter.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
+  const translateY = enter.interpolate({ inputRange: [0, 1], outputRange: [detail ? 10 : 6, 0] });
   return (
     <View style={{ flex: 1, backgroundColor: bg }}>
       <ScrollView
@@ -393,71 +725,27 @@ export function Page({ title, action, children, gap = 10, detail = false }) {
           paddingHorizontal: 12,
           paddingTop: Math.max(insets.top, 48),
           paddingBottom: bottom + (detail ? 16 : 86),
-          gap,
         }}
       >
-        <View style={[between, { height: detail ? 44 : 48, paddingHorizontal: 4 }]}>
-          {detail && (
-            <Tap label="Back" style={circle(44)} onPress={back}>
-              <Icon name="Back" />
-            </Tap>
-          )}
-          {typeof title === 'string' ? (
-            <T size={detail ? 22 : 30} font="Title">
-              {title}
-            </T>
-          ) : (
-            title
-          )}
-          {action || (detail ? <View style={{ width: 44 }} /> : null)}
-        </View>
-        {children}
-      </ScrollView>
-      {!detail && (
-        <View style={[row, { position: 'absolute', bottom, alignSelf: 'center', gap: 10 }]}>
-          <View style={[row, shadow, { backgroundColor: ink, padding: 8, gap: 4, borderRadius: 36 }]}>
-            {tabs.map((name) => {
-              const selected = name === title || (typeof title !== 'string' && name === 'Home');
-              return (
-                <Tap
-                  key={name}
-                  label={name}
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    if (!selected) router.replace('/' + name.toLowerCase());
-                  }}
-                  style={[
-                    row,
-                    center,
-                    {
-                      height: 48,
-                      minWidth: compact ? 40 : 48,
-                      paddingHorizontal: selected ? (compact ? 9 : 18) : 0,
-                      gap: 8,
-                      borderRadius: 24,
-                      backgroundColor: selected ? 'white' : 'transparent',
-                    },
-                  ]}
-                >
-                  <Icon name={name + (selected ? 'On' : '')} size={20} />
-                  {selected && width >= 340 && (
-                    <T size={13} font="Semi">
-                      {name}
-                    </T>
-                  )}
-                </Tap>
-              );
-            })}
+        <Animated.View style={{ gap, opacity, transform: [{ translateY }] }}>
+          <View style={[between, { height: detail ? 44 : 48, paddingHorizontal: 4 }]}>
+            {detail && (
+              <Tap label="Back" style={circle(44)} onPress={back}>
+                <Icon name="Back" />
+              </Tap>
+            )}
+            {typeof title === 'string' ? (
+              <T size={detail ? 22 : 30} font="Title">
+                {title}
+              </T>
+            ) : (
+              title
+            )}
+            {action || (detail ? <View style={{ width: 44 }} /> : null)}
           </View>
-          <Tap
-            label="Add expense"
-            style={[circle(64, ink), shadow]}
-            onPress={() => router.push('/entry')}
-          >
-            <Icon name="Plus" />
-          </Tap>
-        </View>
-      )}
+          {children}
+        </Animated.View>
+      </ScrollView>
     </View>
   );
 }

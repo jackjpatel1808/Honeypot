@@ -72,7 +72,7 @@ export default function Insights() {
             </T>
           </View>
         </View>
-        <BudgetGauge percent={s.percent} budget={s.budget} />
+        <BudgetGauge percent={s.percent} budget={s.budget} spent={s.spent} />
       </Tap>
       <View style={[card, { paddingHorizontal: 18, paddingVertical: 14, gap: 10 }]}>
         {categories.slice(0, 2).map((name, i) => (

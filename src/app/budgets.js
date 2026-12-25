@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, Pressable, Platform } from 'react-native';
 import { useBook } from '../store';
 import {
   T,
@@ -23,6 +23,8 @@ import { Ticks, SpendingRing } from '../charts';
 export default function Budgets() {
   const { profile, summary: s, update } = useBook();
   const [limits, setLimits] = useState(null);
+  const [active, setActive] = useState(null);
+  const pointer = Platform.OS === 'web' ? { cursor: 'pointer' } : null;
   const edit = () => setLimits(profile.limits.map((v) => String(v / 100)));
   const amounts = limits?.map(paise);
   return (
@@ -35,21 +37,48 @@ export default function Budgets() {
       }
     >
       <View style={[card, center, { height: 224 }]}>
-        <SpendingRing used={s.used} budget={s.budget} />
+        <SpendingRing
+          used={s.used}
+          budget={s.budget}
+          names={categories}
+          activeIndex={active}
+          onActiveChange={setActive}
+        />
       </View>
-      <View style={[card, { paddingHorizontal: 18, paddingVertical: 14, gap: 12 }]}>
+      <View style={[card, { paddingHorizontal: 10, paddingVertical: 10, gap: 4 }]}>
         {categories.map((name, i) => {
           const left = profile.limits[i] - s.used[i];
+          const isActive = active === i;
           return (
-            <Tap key={name} style={{ gap: 5 }} onPress={edit}>
+            <Pressable
+              key={name}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              onHoverIn={() => setActive(i)}
+              onHoverOut={() => setActive((prev) => (prev === i ? null : prev))}
+              onPressIn={() => setActive(i)}
+              onPressOut={() => setActive((prev) => (prev === i ? null : prev))}
+              onPress={edit}
+              style={[
+                {
+                  gap: 5,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  borderRadius: 16,
+                  backgroundColor: isActive ? '#f4f5f7' : 'transparent',
+                  opacity: active === null || isActive ? 1 : 0.48,
+                },
+                pointer,
+              ]}
+            >
               <View style={between}>
                 <View style={[row, { gap: 8 }]}>
-                  <View style={circle(8, colors[i])} />
+                  <View style={circle(isActive ? 10 : 8, colors[i])} />
                   <T size={13} font="Semi">
                     {name}
                   </T>
                 </View>
-                <T size={13} color={muted}>
+                <T size={13} color={isActive ? '#111214' : muted} font={isActive ? 'Medium' : 'Geist'}>
                   {money(s.used[i])} of {money(profile.limits[i])}
                 </T>
               </View>
@@ -71,7 +100,7 @@ export default function Budgets() {
                 {money(Math.abs(left))}
                 {left < 0 ? ' over' : ' left'}
               </T>
-            </Tap>
+            </Pressable>
           );
         })}
       </View>

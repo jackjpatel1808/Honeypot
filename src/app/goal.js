@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, ScrollView } from 'react-native';
+import { View, ScrollView, Pressable, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +29,10 @@ export default function Goal() {
   const { profile: p, summary: s, update } = useBook();
   const g = p.goal;
   const [panel, setPanel] = useState('');
+  const [hoveredBar, setHoveredBar] = useState(null);
+  const [pinnedBar, setPinnedBar] = useState(3);
+  const activeBar = hoveredBar ?? pinnedBar;
+  const pointer = Platform.OS === 'web' ? { cursor: 'pointer' } : null;
   const insets = useSafeAreaInsets();
   const next = dayOf(s.today) < 2 ? monthOf(s.today) + '-02' : shift(s.today, 1, 1);
   function change(patch) {
@@ -192,24 +196,45 @@ export default function Goal() {
               </Tap>
             </View>
             <View style={[row, { gap: 8, alignItems: 'flex-end' }]}>
-              {chart.map(({ date, value }, i) => (
-                <View key={date} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
-                  <T size={11} numberOfLines={1} adjustsFontSizeToFit font={i === 3 ? 'Semi' : 'Geist'}>
-                    {money(value)}
-                  </T>
-                  <View
-                    style={{
-                      height: Math.max(3, (66 * Math.abs(value)) / maximum),
-                      width: '100%',
-                      borderRadius: 9,
-                      backgroundColor: value < 0 ? red : i === 3 ? '#98592e' : '#e6d6c5',
-                    }}
-                  />
-                  <T size={11} color={muted}>
-                    {label(date, { month: 'short' })}
-                  </T>
-                </View>
-              ))}
+              {chart.map(({ date, value }, i) => {
+                const isActive = activeBar === i;
+                return (
+                  <Pressable
+                    key={date}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive }}
+                    accessibilityLabel={label(date, { month: 'short' }) + ' ' + money(value)}
+                    onHoverIn={() => setHoveredBar(i)}
+                    onHoverOut={() => setHoveredBar((prev) => (prev === i ? null : prev))}
+                    onPressIn={() => setHoveredBar(i)}
+                    onPressOut={() => setHoveredBar((prev) => (prev === i ? null : prev))}
+                    onPress={() => setPinnedBar(i)}
+                    style={[{ flex: 1, alignItems: 'center', gap: 5 }, pointer]}
+                  >
+                    <T
+                      size={11}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      color={isActive ? ink : muted}
+                      font={isActive ? 'Semi' : 'Geist'}
+                    >
+                      {money(value)}
+                    </T>
+                    <View
+                      style={{
+                        height: Math.max(3, (66 * Math.abs(value)) / maximum),
+                        width: '100%',
+                        borderRadius: 9,
+                        opacity: isActive ? 1 : 0.58,
+                        backgroundColor: value < 0 ? red : isActive ? '#98592e' : '#e6d6c5',
+                      }}
+                    />
+                    <T size={11} color={isActive ? ink : muted} font={isActive ? 'Semi' : 'Geist'}>
+                      {label(date, { month: 'short' })}
+                    </T>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         </View>

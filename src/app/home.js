@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useBook } from '../store';
@@ -25,6 +25,9 @@ import { money, label, dayOf, monthOf, shift, byDate } from '../money';
 export default function Home() {
   const { profile: p, summary: s, select, update } = useBook();
   const [menu, setMenu] = useState('');
+  const [hoveredDay, setHoveredDay] = useState(null);
+  const [pinnedDay, setPinnedDay] = useState(null);
+  const [chartWidth, setChartWidth] = useState(300);
   const { width } = useWindowDimensions();
   const compact = width < 360;
   const narrow = width < 390;
@@ -33,6 +36,8 @@ export default function Home() {
   const heroSize = compact ? 40 : narrow ? 46 : 54;
   const statSize = compact ? 14 : narrow ? 16 : 17;
   const barGap = compact ? 2 : 3;
+  const activeDay = hoveredDay ?? pinnedDay;
+  const pointer = Platform.OS === 'web' ? { cursor: 'pointer' } : null;
   const entry = p.entries.slice().sort(byDate)[0];
   const hour = p.demo ? 19 : new Date().getHours();
   const period = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
@@ -166,32 +171,113 @@ export default function Home() {
               </Tap>
             ))}
           </View>
-          <Tap onPress={() => router.push('/insights')} label="Monthly spending chart">
-            <View style={[row, { height: compact ? 42 : 48, alignItems: 'flex-end', gap: barGap }]}>
+          <View
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0) setChartWidth(w);
+            }}
+            style={{ position: 'relative' }}
+          >
+            {activeDay !== null && (() => {
+              const date = days[activeDay];
+              const spentAmt = s.dailySpend.get(date) || 0;
+              const bill = s.upcoming.find((b) => b.date === date && !b.income);
+              const tipText =
+                label(date) +
+                ' · ' +
+                (spentAmt ? money(spentAmt) : bill ? 'Bill ' + money(bill.amount) : 'No spend');
+              const estWidth = Math.min(chartWidth, Math.max(96, tipText.length * 6.4 + 18));
+              const centerX = ((activeDay + 0.5) / days.length) * chartWidth;
+              const left = Math.max(0, Math.min(chartWidth - estWidth, centerX - estWidth / 2));
+              return (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    center,
+                    {
+                      position: 'absolute',
+                      top: -6,
+                      left,
+                      height: 22,
+                      paddingHorizontal: 9,
+                      borderRadius: 11,
+                      backgroundColor: '#111214',
+                      zIndex: 4,
+                    },
+                  ]}
+                >
+                  <T size={10} font="Semi" color="white" numberOfLines={1}>
+                    {tipText}
+                  </T>
+                </View>
+              );
+            })()}
+            <View
+              style={[
+                row,
+                { height: compact ? 64 : 70, paddingTop: 22, alignItems: 'flex-end', gap: barGap },
+              ]}
+            >
               {days.map((date, i) => {
                 const due = s.upcoming.some((b) => b.date === date && !b.income);
+                const isActive = activeDay === i;
+                const barH = values[i]
+                  ? (compact ? 10 : 12) + (compact ? 32 : 36) * Math.sqrt(values[i] / maximum)
+                  : compact
+                    ? 12
+                    : 14;
+                const fill =
+                  date === s.today
+                    ? blue
+                    : due
+                      ? isActive
+                        ? '#e56f24'
+                        : '#ef9a62'
+                      : date > s.today
+                        ? isActive
+                          ? '#cbd1dc'
+                          : '#e9ebef'
+                        : isActive
+                          ? '#4266ca'
+                          : '#bbceef';
                 return (
-                  <View
+                  <Pressable
                     key={date}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      height: values[i] ? (compact ? 10 : 12) + (compact ? 32 : 36) * Math.sqrt(values[i] / maximum) : compact ? 12 : 14,
-                      borderRadius: compact ? 2 : 3,
-                      backgroundColor:
-                        date === s.today
-                          ? blue
-                          : due
-                            ? '#ef9a62'
-                            : date > s.today
-                              ? '#e9ebef'
-                              : '#bbceef',
-                    }}
-                  />
+                    accessibilityRole="button"
+                    accessibilityLabel={label(date) + ' ' + money(values[i])}
+                    onHoverIn={() => setHoveredDay(i)}
+                    onHoverOut={() => setHoveredDay((prev) => (prev === i ? null : prev))}
+                    onPressIn={() => setHoveredDay(i)}
+                    onPressOut={() => setHoveredDay((prev) => (prev === i ? null : prev))}
+                    onPress={() => setPinnedDay((prev) => (prev === i ? null : i))}
+                    style={[
+                      {
+                        flex: 1,
+                        minWidth: 0,
+                        height: '100%',
+                        justifyContent: 'flex-end',
+                      },
+                      pointer,
+                    ]}
+                  >
+                    <View
+                      style={{
+                        width: '100%',
+                        height: barH,
+                        borderRadius: compact ? 2 : 3,
+                        backgroundColor: fill,
+                        opacity: activeDay === null || isActive ? 1 : 0.42,
+                      }}
+                    />
+                  </Pressable>
                 );
               })}
             </View>
-            <View style={[between, { marginTop: 6, gap: 8 }]}>
+            <Tap
+              onPress={() => router.push('/insights')}
+              label="Monthly spending chart"
+              style={[between, { marginTop: 6, gap: 8 }]}
+            >
               <T size={10} color={muted} numberOfLines={1} style={{ flexShrink: 1 }}>
                 {label(days[0])}
               </T>
@@ -201,8 +287,8 @@ export default function Home() {
               <T size={10} color={muted} numberOfLines={1} style={{ flexShrink: 1 }}>
                 {label(s.end)}
               </T>
-            </View>
-          </Tap>
+            </Tap>
+          </View>
         </View>
       </LinearGradient>
       <View style={[row, { gap: 8 }]}>

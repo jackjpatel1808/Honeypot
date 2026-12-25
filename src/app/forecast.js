@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, Pressable, Platform } from 'react-native';
 import Svg, { Path, Line, Circle, Rect } from 'react-native-svg';
 import { useBook } from '../store';
 import {
@@ -26,88 +26,166 @@ import {
 import { money, paise, validDate, dateOf, shift, dayOf, label } from '../money';
 
 function ForecastChart({ s, projected }) {
+  const [width, setWidth] = useState(334);
+  const [hovered, setHovered] = useState(null);
+  const [pinned, setPinned] = useState(null);
+  const pointer = Platform.OS === 'web' ? { cursor: 'pointer' } : null;
   const first = shift(s.today, 1 - dayOf(s.today));
+  const totalDays = dayOf(s.end);
+  const todayIdx = dayOf(s.today) - 1;
   const max = Math.max(s.budget, s.remaining + s.spent, 1);
   const floor = Math.min(0, projected);
-  const y = (v) => 14 + (130 * (max - v)) / (max - floor);
-  const x = (i) => 6 + (302 * i) / (dayOf(s.end) - 1);
+  const padX = 8;
+  const plotW = Math.max(100, width - padX * 2);
+  const y = (v) => 16 + (130 * (max - v)) / (max - floor);
+  const x = (i) => padX + (plotW * i) / Math.max(1, totalDays - 1);
   let left = s.remaining + s.spent;
-  const points = [];
+  const actual = [];
   for (let i = 0; i < dayOf(s.today); i++) {
     left -= s.dailySpend.get(shift(first, i)) || 0;
-    points.push([x(i), y(left)]);
+    actual.push({ i, date: shift(first, i), value: left, cx: x(i), cy: y(left), isProjected: false });
   }
-  const [tx, ty] = points.at(-1);
-  const end = y(projected);
+  const endVal = projected;
+  const lastActual = actual.at(-1);
+  const series = [...actual];
+  for (let i = todayIdx + 1; i < totalDays; i++) {
+    const frac = (i - todayIdx) / Math.max(1, totalDays - 1 - todayIdx);
+    const val = Math.round(lastActual.value + (endVal - lastActual.value) * frac);
+    series.push({ i, date: shift(first, i), value: val, cx: x(i), cy: y(val), isProjected: true });
+  }
+  const activeIdx = hovered ?? pinned;
+  const activePt = activeIdx !== null ? series[activeIdx] : null;
+  const [tx, ty] = [lastActual.cx, lastActual.cy];
+  const endX = x(totalDays - 1);
+  const endY = y(endVal);
+  const resetZoneX = Math.max(0, width - 66);
+  const pillText = activePt
+    ? label(activePt.date) + ' · ' + money(activePt.value)
+    : 'Low ' + money(projected);
+  const pillW = Math.min(width, Math.max(90, pillText.length * 6.5 + 18));
+  const pillAnchor = activePt ? activePt.cx : endX - 24;
+  const pillLeft = Math.max(0, Math.min(width - pillW, pillAnchor - pillW / 2));
+  const pillTop = activePt
+    ? Math.max(2, activePt.cy - 34)
+    : Math.max(38, Math.min(126, endY + 10));
   return (
-    <View style={{ marginTop: 12 }}>
-      <Svg width="100%" height={184} viewBox="0 0 334 184" preserveAspectRatio="none">
-        {[14, 80, 146].map((n) => (
-          <Line key={n} x1={0} x2={334} y1={n} y2={n} stroke="#ecedef" />
-        ))}
-        <Rect x={260} y={0} width={58} height={158} rx={14} fill="#fcede4" />
-        <Path
-          d={'M6 14 L' + points.map((point) => point.join(' ')).join(' L')}
-          fill="none"
-          stroke={blue}
-          strokeWidth={3}
-          strokeLinejoin="round"
-        />
-        <Path
-          d={'M' + tx + ' ' + ty + ' L308 ' + end}
-          stroke={blue}
-          opacity={0.1}
-          strokeWidth={20}
-          strokeLinecap="round"
-        />
-        <Path
-          d={'M' + tx + ' ' + ty + ' L308 ' + end + ' L318 14'}
-          stroke={blue}
-          fill="none"
-          strokeDasharray="1 7"
-          strokeLinecap="round"
-          strokeWidth={3}
-        />
-        <Circle cx={tx} cy={ty} r={6} fill="white" stroke={blue} strokeWidth={3} />
-        <Circle cx={308} cy={end} r={6} fill="#ee7a35" stroke="white" strokeWidth={3} />
-      </Svg>
-      <T
-        style={{
-          position: 'absolute',
-          top: 4,
-          right: 24,
-          paddingHorizontal: 12,
-          paddingVertical: 4,
-          borderRadius: 16,
-          backgroundColor: bg,
-        }}
-        size={11}
-        font="Medium"
-      >
-        Reset
-      </T>
-      <T
-        color="white"
-        font="Medium"
-        size={11}
-        style={{
-          position: 'absolute',
-          right: 34,
-          top: Math.max(38, end + 6),
-          backgroundColor: ink,
-          borderRadius: 16,
-          paddingVertical: 5,
-          paddingHorizontal: 9,
-        }}
-      >
-        Low {money(projected)}
-      </T>
-      <View style={between}>
+    <View
+      style={{ marginTop: 12, position: 'relative' }}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0) setWidth(w);
+      }}
+    >
+      <View style={{ height: 164, position: 'relative' }}>
+        <Svg width={width} height={164}>
+          {[16, 81, 146].map((n) => (
+            <Line key={n} x1={0} x2={width} y1={n} y2={n} stroke="#ecedef" />
+          ))}
+          <Rect x={resetZoneX} y={0} width={58} height={158} rx={14} fill="#fcede4" />
+          <Path
+            d={'M' + padX + ' 16 L' + actual.map((p) => p.cx + ' ' + p.cy).join(' L')}
+            fill="none"
+            stroke={blue}
+            strokeWidth={3}
+            strokeLinejoin="round"
+          />
+          <Path
+            d={'M' + tx + ' ' + ty + ' L' + endX + ' ' + endY}
+            stroke={blue}
+            opacity={0.1}
+            strokeWidth={20}
+            strokeLinecap="round"
+          />
+          <Path
+            d={'M' + tx + ' ' + ty + ' L' + endX + ' ' + endY}
+            stroke={blue}
+            fill="none"
+            strokeDasharray="1 7"
+            strokeLinecap="round"
+            strokeWidth={3}
+          />
+          {activePt && (
+            <Line
+              x1={activePt.cx}
+              x2={activePt.cx}
+              y1={12}
+              y2={150}
+              stroke="#11121433"
+              strokeWidth={1}
+              strokeDasharray="3 3"
+            />
+          )}
+          <Circle cx={tx} cy={ty} r={6} fill="white" stroke={blue} strokeWidth={3} />
+          <Circle cx={endX} cy={endY} r={6} fill="#ee7a35" stroke="white" strokeWidth={3} />
+          {activePt && (
+            <Circle
+              cx={activePt.cx}
+              cy={activePt.cy}
+              r={7}
+              fill={activePt.isProjected ? '#ee7a35' : blue}
+              stroke="white"
+              strokeWidth={3}
+            />
+          )}
+        </Svg>
+        <View style={[row, { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }]}>
+          {series.map((pt) => (
+            <Pressable
+              key={pt.date}
+              accessibilityRole="button"
+              accessibilityLabel={label(pt.date) + ' ' + money(pt.value)}
+              onHoverIn={() => setHovered(pt.i)}
+              onHoverOut={() => setHovered((prev) => (prev === pt.i ? null : prev))}
+              onPressIn={() => setHovered(pt.i)}
+              onPressOut={() => setHovered((prev) => (prev === pt.i ? null : prev))}
+              onPress={() => setPinned((prev) => (prev === pt.i ? null : pt.i))}
+              style={[{ flex: 1, height: '100%' }, pointer]}
+            />
+          ))}
+        </View>
+        {!activePt && (
+          <T
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 4,
+              right: 12,
+              paddingHorizontal: 10,
+              paddingVertical: 3,
+              borderRadius: 16,
+              backgroundColor: bg,
+            }}
+            size={11}
+            font="Medium"
+          >
+            Reset
+          </T>
+        )}
+        <T
+          pointerEvents="none"
+          color="white"
+          font="Medium"
+          size={11}
+          numberOfLines={1}
+          style={{
+            position: 'absolute',
+            left: pillLeft,
+            top: pillTop,
+            backgroundColor: ink,
+            borderRadius: 16,
+            paddingVertical: 4,
+            paddingHorizontal: 9,
+          }}
+        >
+          {pillText}
+        </T>
+      </View>
+      <View style={[between, { marginTop: 4 }]}>
         <T size={11} color={muted}>
           {label(first)}
         </T>
         <T
-          style={{ position: 'absolute', left: Math.max(17, Math.min(70, tx / 3.34 - 5)) + '%' }}
+          style={{ position: 'absolute', left: Math.max(17, Math.min(70, (tx / width) * 100 - 5)) + '%' }}
           size={11}
           color={muted}
         >
