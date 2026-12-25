@@ -24,6 +24,17 @@
         }
       ],
       "expo-sqlite"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "7a71638d-f37b-406f-bb79-13ea50ce58f9"
+      }
+    },
+    "owner": "jack1808"
   }
 }
